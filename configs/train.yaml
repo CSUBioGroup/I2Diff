@@ -1,0 +1,78 @@
+run_name: 'i2diff'
+logdir: './logdir'
+init_from: './checkpoints/pre_train.ckpt'
+
+wandb_params:
+  mode: 'offline'
+  entity: null
+  group: 'i2diff-final'
+
+dataset: 'crossdock_full'
+datadir: './data/processed_crossdock_noH_full_temp'
+enable_progress_bar: true
+num_sanity_val_steps: 0
+seed: 42
+deterministic: true
+
+batch_size: 8
+lr: 1.0e-4
+n_epochs: 150
+max_steps: -1
+num_workers: 8
+gpus: 1
+precision: 32
+clip_grad: true
+accumulate_grad_batches: 2
+clear_cuda_cache_every_n_steps: 500
+
+checkpoint_every_n_steps: 0
+save_every_epoch: true
+early_stopping: false
+val_check_interval: 1.0
+limit_val_batches: 1.0
+log_every_n_steps: 50
+
+loss_params:
+  auxiliary_vina: true
+  vina_max_weight: 0.0005
+  vina_schedule: 'linear'
+  vina_cutoff: 8.0
+  clamp_vina: null
+  clamp_weighted_vina: 0.5
+
+
+gradient_monitor:
+  enable: false
+  every_n_steps: 100
+  eps: 1.0e-12
+
+egnn_params:
+  device: 'cuda'
+  edge_cutoff_ligand: null
+  edge_cutoff_pocket: 5.0
+  edge_cutoff_interaction: 5.0
+  reflection_equivariant: false
+  joint_nf: 128
+  hidden_nf: 256
+  n_layers: 6
+  attention: true
+  tanh: true
+  norm_constant: 1
+  inv_sublayers: 1
+  sin_embedding: false
+  aggregation_method: 'sum'
+  normalization_factor: 100
+
+diffusion_params:
+  diffusion_steps: 500
+  diffusion_noise_schedule: 'polynomial_2'
+  diffusion_noise_precision: 5.0e-4
+  diffusion_loss_type: 'l2'
+  normalize_factors: [1, 4]
+
+cfg_training:
+  dropout_prob: 0.1
+
+cfg_guidance:
+  enable: true
+  scale: 4.0

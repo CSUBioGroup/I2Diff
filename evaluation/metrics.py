@@ -358,7 +358,6 @@ class StericCompatibility:
             raise ValueError("No successful PoseCheck clash counts")
         return {
             "mean": float(counts.mean()),
-            "p50": float(np.quantile(counts, 0.50, method="linear")),
             "p95": float(np.quantile(counts, 0.95, method="linear")),
             "n_evaluated": int(len(counts)),
             "n_failed": int(len(results) - len(counts)),

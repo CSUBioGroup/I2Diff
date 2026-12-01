@@ -1,64 +1,41 @@
 # I2Diff
 
-Official implementation of I2Diff for protein pocket-conditioned 3D molecular
-generation, ligand pretraining, fragment optimization, and evaluation.
-
 <p align="center">
   <img src="images/architecture.png" alt="I2Diff architecture" width="100%">
 </p>
 
 ## Installation
 
-The code was developed with Python 3.11, PyTorch 2.4.0, and CUDA 12.1.
-
-The tested GPU environment can be created with:
+This project was developed with Python 3.11, PyTorch 2.4.0, and CUDA 12.1. Create and activate the environment with:
 
 ```bash
 conda env create -f environment.yml
 conda activate i2diff
 ```
 
-For a manual installation, run:
-
-```bash
-conda create -n i2diff python=3.11 pip -y
-conda activate i2diff
-conda install -y -c conda-forge openbabel=3.1.1
-python -m pip install -r requirements.txt
-python -m pip install torch-scatter==2.1.2 \
-  -f https://data.pyg.org/whl/torch-2.4.0+cu121.html
-```
-
-Use the matching CPU wheel instead when CUDA is unavailable:
-
-```bash
-python -m pip install torch-scatter==2.1.2 \
-  -f https://data.pyg.org/whl/torch-2.4.0+cpu.html
-```
-
 ## Project Structure
 
 ```text
 configs/                 Training configurations
-datasets/                CrossDocked and Molecule3D preprocessing
-evaluation/              Geometry, strain, and molecular-property metrics
+datasets/                CrossDocked, Molecule3D, and POKMOL data
+evaluation/              Geometry, strain-energy, and molecular-property evaluation
 models/                  I2Diff and diffusion models
-environment.yml          Reproducible CUDA environment
+environment.yml          CUDA environment configuration
 train.py                 Training entry point
-sample.py                Pocket-conditioned molecular generation
+sample.py                Molecular generation entry point
 inpaint.py               Fragment optimization entry point
-evaluate.py              Table 1 evaluation
+evaluate.py              Evaluation entry point
 ```
 
 Run all commands below from the repository root.
 
 ## Data Preparation
 
+The data, model checkpoints, and generated results used in this project are available from [Google Drive](https://drive.google.com/drive/folders/1ccc6N71gJEanDtkFyWgT6kjYyoZnMWy5).
+
 ### CrossDocked2020
 
-Download `crossdocked_pocket10` and `split_by_name.pt` from the
-[CrossDocked data folder](https://drive.google.com/drive/folders/1CzwxmTpjbrt83z_wBzcQncq84OVDPurM)
-and arrange them as follows:
+Download `crossdocked_pocket10`, `split_by_name.pt`, and `val_split.pt`, then arrange them as follows:
 
 ```text
 data/
@@ -73,45 +50,41 @@ Process the dataset:
 python datasets/process_crossdock.py data --no_H --dist_cutoff 8.0
 ```
 
-The processed dataset is written to
-`data/processed_crossdock_noH_full_temp`.
+The processed dataset is saved to `data/processed_crossdock_noH_full_temp`.
 
 ### Molecule3D
 
-Prepare the 3M ligand-only pretraining dataset:
+Prepare the pretraining dataset containing three million ligands:
 
 ```bash
 python datasets/process_molecule3d.py
 ```
 
-Resume an interrupted conversion with:
+The processed memmap dataset is saved to `data/molecule3d_pretrain_3m`.
+
+### POKMOL
+
+Place the 32 POKMOL-3D target directories in `data/pokmol_raw/Targets`, then run:
 
 ```bash
-python datasets/process_molecule3d.py --resume
+python datasets/process_pokmol.py
 ```
 
-The memmap dataset is written to `data/molecule3d_pretrain_3m`.
+The processed data is saved to `data/pokmol_input_noH`.
 
 ## Checkpoints
 
-Use the following checkpoint layout:
+Arrange the model checkpoints as follows:
 
 ```text
 checkpoints/
-├── pre_train.ckpt          # 600k-step Molecule3D pretrained model
-└── i2diff-best-r1.ckpt     # final I2Diff model
-```
-
-The local pretrained file `pre-step-00600000.ckpt` can be renamed without
-changing its contents:
-
-```bash
-cp checkpoints/pre-step-00600000.ckpt checkpoints/pre_train.ckpt
+├── pre_train.ckpt          # Molecule3D model pretrained for 600k steps
+└── i2diff-best-r1.ckpt     # Final I2Diff model
 ```
 
 ## Training
 
-### Ligand pretraining
+### Ligand Pretraining
 
 Pretraining uses `configs/pretrain.yaml` and runs for 600,000 optimizer steps:
 
@@ -119,14 +92,7 @@ Pretraining uses `configs/pretrain.yaml` and runs for 600,000 optimizer steps:
 python train.py --config configs/pretrain.yaml
 ```
 
-Resume from a checkpoint:
-
-```bash
-python train.py --config configs/pretrain.yaml \
-  --resume path/to/checkpoint.ckpt
-```
-
-### I2Diff fine-tuning
+### I2Diff Fine-Tuning
 
 Place the pretrained model at `checkpoints/pre_train.ckpt`, then run:
 
@@ -134,12 +100,13 @@ Place the pretrained model at `checkpoints/pre_train.ckpt`, then run:
 python train.py --config configs/train.yaml
 ```
 
-This stage uses `configs/train.yaml` and initializes model weights without
-restoring the pretraining optimizer or training step.
+This stage uses `configs/train.yaml` and loads only the pretrained model weights without restoring the pretraining optimizer state or training step.
 
 ## Molecular Generation
 
-Generate 100 molecules for every CrossDocked test pocket:
+### CrossDocked2020
+
+Generate molecules for each protein pocket in the CrossDocked test set:
 
 ```bash
 python sample.py checkpoints/i2diff-best-r1.ckpt \
@@ -147,29 +114,48 @@ python sample.py checkpoints/i2diff-best-r1.ckpt \
   --outdir outputs/I2Diff \
   --dataset crossdocked \
   --n_samples 100 \
-  --batch_size 16 \
-  --seed 42
+  --batch_size 16
 ```
 
-Sanitized molecules are written to `outputs/I2Diff/processed`; constrained UFF
-relaxation results are written to `outputs/I2Diff/optimized`. Use
-`--test_list path/to/pockets.txt` to generate only selected pockets.
+### POKMOL
+
+Generate molecules for each POKMOL target:
+
+```bash
+python sample.py checkpoints/i2diff-best-r1.ckpt \
+  --test_dir data/pokmol_input_noH \
+  --outdir outputs/I2Diff_POKMOL \
+  --dataset pokmol \
+  --n_samples 100 \
+  --batch_size 16
+```
+
+## Fragment Optimization
+
+Specify fixed atoms in a reference ligand and generate optimized molecules:
+
+```bash
+python inpaint.py checkpoints/i2diff-best-r1.ckpt \
+  --pdbfile path/to/complex.pdb \
+  --ref_ligand A:101 \
+  --fix_atoms C1 C2 N1 \
+  --outfile outputs/inpaint.sdf
+```
+
+The `--ref_ligand` argument uses the `chain ID:residue number` format, and `--fix_atoms` accepts atom names from the reference ligand.
 
 ## Evaluation
 
-### Strain energy and Table 1
-
-First compute per-molecule strain energies:
+First, compute the strain energy of each molecule:
 
 ```bash
 python -m evaluation.strain_energy \
   --model-dir outputs/I2Diff/optimized \
   --model-name I2Diff \
-  --output outputs/I2Diff/strain_energy.csv \
-  --workers 8
+  --output outputs/I2Diff/strain_energy.csv
 ```
 
-Then evaluate clashes, strain, and internal geometry:
+Then evaluate steric clashes, strain energy, and intramolecular geometry:
 
 ```bash
 python evaluate.py \
@@ -180,9 +166,6 @@ python evaluate.py \
   --output-dir outputs/I2Diff/evaluation
 ```
 
-Each generated SDF must have an exact-name receptor PDB in `--receptor-dir`.
-The result is saved as `table1_metrics.csv` in the output directory.
+Each generated SDF file must have a receptor PDB file with the same name in `--receptor-dir`. The evaluation results are saved as `table1_metrics.csv` in the output directory.
 
-## License
-
-This project is released under the [MIT License](LICENSE).
+For questions, please contact chenyan040406@163.com.

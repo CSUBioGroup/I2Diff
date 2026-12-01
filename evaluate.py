@@ -18,7 +18,6 @@ from evaluation.metrics import (
 OUTPUT_COLUMNS = [
     "Model",
     "Mean clashes",
-    "Clash P50",
     "Clash P95",
     "Strain P25",
     "Strain P50",
@@ -166,7 +165,6 @@ def main():
     row = {
         "Model": args.model_name,
         "Mean clashes": clash_summary["mean"],
-        "Clash P50": clash_summary["p50"],
         "Clash P95": clash_summary["p95"],
         "Strain P25": strain_summary["p25"],
         "Strain P50": strain_summary["p50"],

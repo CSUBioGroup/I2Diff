@@ -3,12 +3,13 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
-data/
+data/*
+!data/.gitkeep
 outputs/
 logdir/
 wandb/
-checkpoints/*.ckpt
-checkpoints/*.pt
+checkpoints/*
+!checkpoints/.gitkeep
 tmp_files/
 batch_size_compare/
 local_backup/
